@@ -18,11 +18,14 @@ import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.FirebaseToken
 import com.google.firebase.auth.UserRecord
 import io.kotest.core.spec.style.StringSpec
+import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
+import io.kotest.matchers.string.shouldMatch
 import io.kotest.matchers.types.shouldBeSameInstanceAs
 import io.ktor.client.plugins.cookies.HttpCookies
 import io.ktor.client.request.get
+import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
@@ -34,6 +37,7 @@ import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.install
 import io.ktor.server.application.pluginOrNull
 import io.ktor.server.auth.authenticate
+import io.ktor.server.plugins.conditionalheaders.ConditionalHeaders
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
@@ -210,13 +214,38 @@ class FirebaseAuthPluginTest :
                     }
 
                     install(ContentNegotiation) { json() }
+                    install(ConditionalHeaders)
                     install(RequestVirtualThreadPlugin)
                     install(FirebaseAuthPlugin)
                 }
 
-                client.get(AuthUrls.CLIENT_CONFIG).apply {
+                val first = client.get(AuthUrls.CLIENT_CONFIG)
+                val etag = first.headers[HttpHeaders.ETag].shouldNotBeNull()
+                etag shouldMatch Regex("\"[0-9a-f]{32}\"")
+                for (ifNoneMatch in listOf(etag, "\"other\", $etag", "W/$etag")) {
+                    client
+                        .get(AuthUrls.CLIENT_CONFIG) {
+                            header(HttpHeaders.IfNoneMatch, ifNoneMatch)
+                        }
+                        .apply {
+                            status shouldBe HttpStatusCode.NotModified
+                            headers[HttpHeaders.ETag] shouldBe etag
+                            headers[HttpHeaders.CacheControl] shouldBe
+                                "public, max-age=600, stale-while-revalidate=604800"
+                            bodyAsText() shouldBe ""
+                        }
+                }
+                client
+                    .get(AuthUrls.CLIENT_CONFIG) { header(HttpHeaders.IfNoneMatch, "\"other\"") }
+                    .apply {
+                        status shouldBe HttpStatusCode.OK
+                        bodyAsText() shouldBe first.bodyAsText()
+                    }
+
+                first.apply {
                     status shouldBe HttpStatusCode.OK
-                    headers[HttpHeaders.CacheControl] shouldBe "public, max-age=600"
+                    headers[HttpHeaders.CacheControl] shouldBe
+                        "public, max-age=600, stale-while-revalidate=604800"
                     contentType() shouldBe ContentType.Application.Json
                     Json.parseToJsonElement(bodyAsText()) shouldBe
                         Json.parseToJsonElement(
@@ -260,6 +289,7 @@ class FirebaseAuthPluginTest :
                         )
                     }
 
+                    install(ConditionalHeaders)
                     install(RequestVirtualThreadPlugin)
                     install(FirebaseAuthPlugin)
                 }
@@ -267,8 +297,28 @@ class FirebaseAuthPluginTest :
                 client.get("/auth/config").apply {
                     status shouldBe HttpStatusCode.ServiceUnavailable
                     headers[HttpHeaders.CacheControl] shouldBe "no-store"
+                    headers[HttpHeaders.ETag] shouldBe null
                 }
             }
+        }
+
+        "auth client config ETag is the same for equal content and changes with it" {
+            val config =
+                AuthClientConfig(
+                    firebase =
+                        FirebaseClientConfig(
+                            apiKey = "firebase-key",
+                            projectId = "test-project",
+                            authDomain = "test-project.firebaseapp.com",
+                        ),
+                    enabledProviders = listOf("google.com", "password"),
+                    devLogin = false,
+                )
+
+            config.copy(enabledProviders = listOf("google.com", "password")).etag() shouldBe
+                config.etag()
+            config.copy(enabledProviders = listOf("google.com")).etag() shouldNotBe config.etag()
+            config.copy(devLogin = true).etag() shouldNotBe config.etag()
         }
 
         "uses non-secure cookies in local dev environment" {

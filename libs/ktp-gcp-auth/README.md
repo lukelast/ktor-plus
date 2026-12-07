@@ -52,7 +52,9 @@ a visitor without a session has a null principal.
 | GET | `/auth/dev/login` | Local-dev sign-in |
 
 `/auth/config` requires `roles/firebaseauth.viewer` on the service account.
-Results cache for 10 minutes; failed refreshes retain the last good value.
+Results cache for 10 minutes; failed refreshes retain the last good value. Browsers cache
+them for the same 10 minutes, then use their copy at once for up to 7 more days while they
+revalidate it in the background (its `ETag` lets the default `ConditionalHeaders` answer 304).
 
 ## Sessions
 
