@@ -6,20 +6,27 @@ import com.google.api.services.identitytoolkit.v2.model.GoogleCloudIdentitytoolk
 import com.google.firebase.FirebaseApp
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.quote
+import io.ktor.server.response.etag
 import io.ktor.server.response.respond
 import io.ktor.server.routing.RoutingContext
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.minutes
+import kotlinx.serialization.json.Json
 import net.ghue.ktp.core.lazyWithRefresh
+import net.ghue.ktp.ktor.http.contentETag
 import net.ghue.ktp.log.log
 
-// Paces console-toggle propagation to the UI; keep it short enough that flipping a provider in
-// the console feels responsive.
-private val AUTH_CLIENT_CONFIG_REFRESH_AFTER = 10.minutes
+// Paces console-toggle propagation to the UI; providers change rarely, so an hour is fine.
+private val AUTH_CLIENT_CONFIG_REFRESH_AFTER = 60.minutes
 
-// Browsers may cache successful responses as long as the server does, so repeat page loads skip
-// the network. Worst-case propagation of a console toggle is both windows back to back.
+// A returning browser renders its stale copy at once; a console toggle reaches it one load later.
+private val CLIENT_CONFIG_STALE_FOR = 7.days
+
+// Fresh as long as the server caches, so repeat page loads within that window skip the network.
 private val CLIENT_CONFIG_CACHE_CONTROL =
-    "public, max-age=${AUTH_CLIENT_CONFIG_REFRESH_AFTER.inWholeSeconds}"
+    "public, max-age=${AUTH_CLIENT_CONFIG_REFRESH_AFTER.inWholeSeconds}, " +
+        "stale-while-revalidate=${CLIENT_CONFIG_STALE_FOR.inWholeSeconds}"
 private const val IDP_CONFIG_PAGE_SIZE = 100
 
 internal class FirebaseAuthClientConfigService(
@@ -47,6 +54,9 @@ internal class FirebaseAuthClientConfigService(
                 return call.respond(HttpStatusCode.ServiceUnavailable)
             }
         call.response.headers.append(HttpHeaders.CacheControl, CLIENT_CONFIG_CACHE_CONTROL)
+        // ConditionalHeaders answers a matching If-None-Match with a bodiless 304, as for
+        // index.html.
+        call.response.etag(authClientConfig.etag().quote())
         call.respond(authClientConfig)
     }
 
@@ -131,3 +141,5 @@ internal class FirebaseAuthClientConfigService(
     }
         .sorted()
 }
+
+internal fun AuthClientConfig.etag(): String = contentETag(Json.encodeToString(this))

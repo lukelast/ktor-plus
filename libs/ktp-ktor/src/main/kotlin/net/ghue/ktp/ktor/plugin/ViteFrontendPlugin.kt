@@ -23,8 +23,8 @@ import kotlin.time.Duration.Companion.minutes
 import net.ghue.ktp.config.KtpConfig
 import net.ghue.ktp.core.Resource
 import net.ghue.ktp.core.removeFirstFolder
-import net.ghue.ktp.core.sha256
 import net.ghue.ktp.ktor.http.connectTimeout
+import net.ghue.ktp.ktor.http.contentETag
 import net.ghue.ktp.ktor.http.createKtorHttpClient
 import net.ghue.ktp.ktor.http.requestTimeout
 import net.ghue.ktp.ktor.http.useHttp1
@@ -115,9 +115,7 @@ class ViteFrontendConfig {
     /**
      * ETag value (unquoted) of [indexFileText]: a cached copy revalidates to a 304 until a deploy.
      */
-    val indexFileETag: String by lazy {
-        indexFileText.sha256().take(16).joinToString("") { "%02x".format(it) }
-    }
+    val indexFileETag: String by lazy { contentETag(indexFileText) }
 
     /** Catch-all under [frontendPathSegment] so client-side routes load on direct navigation. */
     val frontendRoute: String
