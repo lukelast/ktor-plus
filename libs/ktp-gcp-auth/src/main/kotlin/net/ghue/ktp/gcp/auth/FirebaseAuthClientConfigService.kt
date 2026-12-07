@@ -17,9 +17,8 @@ import net.ghue.ktp.core.lazyWithRefresh
 import net.ghue.ktp.ktor.http.contentETag
 import net.ghue.ktp.log.log
 
-// Paces console-toggle propagation to the UI; keep it short enough that flipping a provider in
-// the console feels responsive.
-private val AUTH_CLIENT_CONFIG_REFRESH_AFTER = 10.minutes
+// Paces console-toggle propagation to the UI; providers change rarely, so an hour is fine.
+private val AUTH_CLIENT_CONFIG_REFRESH_AFTER = 60.minutes
 
 // A returning browser renders its stale copy at once; a console toggle reaches it one load later.
 private val CLIENT_CONFIG_STALE_FOR = 7.days

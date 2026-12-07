@@ -231,7 +231,7 @@ class FirebaseAuthPluginTest :
                             status shouldBe HttpStatusCode.NotModified
                             headers[HttpHeaders.ETag] shouldBe etag
                             headers[HttpHeaders.CacheControl] shouldBe
-                                "public, max-age=600, stale-while-revalidate=604800"
+                                "public, max-age=3600, stale-while-revalidate=604800"
                             bodyAsText() shouldBe ""
                         }
                 }
@@ -245,7 +245,7 @@ class FirebaseAuthPluginTest :
                 first.apply {
                     status shouldBe HttpStatusCode.OK
                     headers[HttpHeaders.CacheControl] shouldBe
-                        "public, max-age=600, stale-while-revalidate=604800"
+                        "public, max-age=3600, stale-while-revalidate=604800"
                     contentType() shouldBe ContentType.Application.Json
                     Json.parseToJsonElement(bodyAsText()) shouldBe
                         Json.parseToJsonElement(
