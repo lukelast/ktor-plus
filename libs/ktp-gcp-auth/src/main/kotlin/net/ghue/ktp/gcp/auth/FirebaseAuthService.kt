@@ -28,12 +28,34 @@ private val SESSION_RECHECK_INTERVAL: Duration = 2.days
 
 private val sessionCheckUnavailable = AttributeKey<Unit>("KtpSessionCheckUnavailable")
 
-class FirebaseAuthService(
-    private val firebaseAuth: FirebaseAuth,
-    private val lifecycle: AuthLifecycleHandler,
+class FirebaseAuthService
+private constructor(
+    firebaseAuth: Lazy<FirebaseAuth>,
+    lifecycle: Lazy<AuthLifecycleHandler>,
     private val ktpConfig: KtpConfig,
-    private val clock: Clock = Clock.systemUTC(),
+    private val clock: Clock,
 ) {
+    constructor(
+        firebaseAuth: FirebaseAuth,
+        lifecycle: AuthLifecycleHandler,
+        ktpConfig: KtpConfig,
+        clock: Clock = Clock.systemUTC(),
+    ) : this(lazyOf(firebaseAuth), lazyOf(lifecycle), ktpConfig, clock)
+
+    internal companion object {
+        // Private constructor behind a name: a public JVM overload would make Java calls ambiguous.
+        fun fromLazy(
+            firebaseAuth: Lazy<FirebaseAuth>,
+            lifecycle: Lazy<AuthLifecycleHandler>,
+            ktpConfig: KtpConfig,
+            clock: Clock,
+        ) = FirebaseAuthService(firebaseAuth, lifecycle, ktpConfig, clock)
+    }
+
+    // A cookie-only session check needs neither; on a cold JVM they cost over a second to build.
+    private val firebaseAuth by firebaseAuth
+    private val lifecycle by lifecycle
+
     private val json = Json { ignoreUnknownKeys = true }
 
     suspend fun RoutingContext.handleLogin() {
@@ -122,10 +144,12 @@ class FirebaseAuthService(
      */
     suspend fun RoutingContext.handleLogout() {
         val userSession = call.sessions.get<UserSession>()
+        // Built first, so a hook that fails to build leaves the cookie for a retry.
+        val hook = if (userSession == null) null else lifecycle
         call.sessions.clear<UserSession>()
         call.respond(HttpStatusCode.NoContent)
         if (userSession != null) {
-            lifecycle.onLogout(userSession)
+            hook?.onLogout(userSession)
         }
     }
 

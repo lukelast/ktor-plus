@@ -153,6 +153,39 @@ class SessionRevalidationTest :
             }
         }
 
+        for (dependency in listOf("Firebase", "login hook")) {
+            "$dependency failing to build at a due check preserves the cookie and retries" {
+                val fixture = RecheckFixture()
+                val failure = IOException("No credentials")
+                if (dependency == "Firebase") fixture.firebaseBuildFailure = failure
+                else fixture.loginHookBuildFailure = failure
+                fixture.app { browser ->
+                    browser.get("/seed")
+                    val response = browser.get(AuthUrls.SESSION)
+                    response.status shouldBe HttpStatusCode.ServiceUnavailable
+                    response.headers[HttpHeaders.SetCookie] shouldBe null
+                    fixture.firebaseBuildFailure = null
+                    fixture.loginHookBuildFailure = null
+                    browser.get(AuthUrls.SESSION).status shouldBe HttpStatusCode.OK
+                    fixture.loginCalls shouldBe 1
+                }
+            }
+        }
+
+        "a login hook that fails to build at logout keeps the cookie for a retry" {
+            val fixture = RecheckFixture()
+            fixture.loginHookBuildFailure = IOException("No credentials")
+            fixture.app { browser ->
+                browser.get("/seed")
+                val response = browser.post(AuthUrls.LOGOUT)
+                response.status shouldBe HttpStatusCode.InternalServerError
+                response.headers[HttpHeaders.SetCookie] shouldBe null
+                fixture.loginHookBuildFailure = null
+                browser.post(AuthUrls.LOGOUT).status shouldBe HttpStatusCode.NoContent
+                fixture.logoutCalls shouldBe 1
+            }
+        }
+
         "Firebase infrastructure errors are retryable rather than credential rejections" {
             val fixture = RecheckFixture()
             fixture.lookupFailure = firebaseFailure(AuthErrorCode.CONFIGURATION_NOT_FOUND)
@@ -278,7 +311,10 @@ private class RecheckFixture {
     var providerData = emptyArray<UserInfo>()
     var lookupFailure: Exception? = null
     var loginFailure: Exception? = null
+    var firebaseBuildFailure: Exception? = null
+    var loginHookBuildFailure: Exception? = null
     var loginCalls = 0
+    var logoutCalls = 0
     var protectedCalls = 0
     var seed =
         UserSession(
@@ -319,6 +355,10 @@ private class RecheckFixture {
                     TenantId("tenant"),
                 )
             }
+
+            override suspend fun onLogout(userSession: UserSession) {
+                logoutCalls++
+            }
         }
 
     init {
@@ -350,8 +390,14 @@ private class RecheckFixture {
                     firebaseAuthModule(),
                     module {
                         single { config }
-                        single { firebaseAuth }
-                        single<AuthLifecycleHandler> { lifecycle }
+                        single {
+                            firebaseBuildFailure?.let { throw it }
+                            firebaseAuth
+                        }
+                        single<AuthLifecycleHandler> {
+                            loginHookBuildFailure?.let { throw it }
+                            lifecycle
+                        }
                         single<Clock> { clock }
                     },
                 )
