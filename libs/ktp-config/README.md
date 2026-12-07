@@ -20,6 +20,10 @@ val config = KtpConfig.create {
 
 Place `.conf` files in `src/main/resources/ktp/` using [HOCON format](https://github.com/lightbend/config/blob/main/HOCON.md).
 
+At startup KTP lists the files directly in every `ktp/` directory or jar entry on the classpath. A jar's
+`ktp/` directory entry is how it is found; Gradle and Shadow always write one. Startup fails if no
+config is found or ktp-config's own defaults are missed.
+
 ### File Naming: `<priority>.<configName>.<environment>.conf`
 
 - **Priority** (required): Number 0-9. Lower = higher priority (0 overrides 9)

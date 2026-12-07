@@ -8,7 +8,6 @@ kotlinxCoroutines = "1.11.0"
 versionCheck = "0.66.0"
 typesafeConfig = "1.4.9"
 config4k = "0.7.0"
-classgraph = "6.0.0"
 slf4j = "2.0.20"
 mockk = "1.14.11"
 byteBuddy = "1.18.15"
@@ -83,7 +82,6 @@ ktor-client-contentNegotiation = { module = "io.ktor:ktor-client-content-negotia
 # Config dependencies
 typesafeConfig = { module = "com.typesafe:config", version.ref = "typesafeConfig" }
 config4k = { module = "io.github.config4k:config4k", version.ref = "config4k" }
-classgraph = { module = "io.github.classgraph:classgraph", version.ref = "classgraph" }
 
 ## Koin dependencies
 koin-bom = { module = "io.insert-koin:koin-bom", version.ref = "koin" }
