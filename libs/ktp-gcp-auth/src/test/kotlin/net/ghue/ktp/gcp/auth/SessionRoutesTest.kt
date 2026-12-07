@@ -10,6 +10,7 @@ import io.kotest.matchers.shouldBe
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.cookies.HttpCookies
 import io.ktor.client.request.get
+import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
@@ -24,6 +25,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import java.time.Clock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
@@ -86,6 +88,37 @@ class SessionRoutesTest :
                 browser.get(AuthUrls.SESSION).status shouldBe HttpStatusCode.OK
 
                 coVerify(exactly = 1) { lifecycle.onLogin(any()) }
+            }
+        }
+
+        "a fresh cookie is restored without building Firebase or the login hook" {
+            val config = unitTestConfig()
+            val firebaseAuth = mockk<FirebaseAuth>()
+            every { firebaseAuth.verifyIdToken(any(), any()) } returns firebaseToken()
+            lateinit var cookie: String
+            authApp(config, firebaseAuth = firebaseAuth) {
+                cookie =
+                    client
+                        .firebaseLogin()
+                        .headers
+                        .getAll(HttpHeaders.SetCookie)
+                        .shouldNotBeNull()
+                        .first { it.startsWith("TEST_APP=") }
+                        .substringBefore(';')
+            }
+
+            unbuildableClientsApp(config) { builds ->
+                val response = client.get(AuthUrls.SESSION) { header(HttpHeaders.Cookie, cookie) }
+
+                response.status shouldBe HttpStatusCode.OK
+                builds() shouldBe 0
+            }
+        }
+
+        "a signed-out session check is 401 without building Firebase or the login hook" {
+            unbuildableClientsApp(unitTestConfig()) { builds ->
+                client.get(AuthUrls.SESSION).status shouldBe HttpStatusCode.Unauthorized
+                builds() shouldBe 0
             }
         }
 
@@ -224,6 +257,32 @@ private fun ApplicationTestBuilder.cookieClient(): HttpClient = createClient {
     followRedirects = false
 }
 
+/** The real module; Firebase and the login hook throw if anything builds them. */
+private fun unbuildableClientsApp(
+    config: KtpConfig,
+    test: suspend ApplicationTestBuilder.(builds: () -> Int) -> Unit,
+) {
+    var builds = 0
+    testApplication {
+        application {
+            install(KoinIsolated) {
+                modules(
+                    firebaseAuthModule(),
+                    module {
+                        single { config }
+                        single<Clock> { Clock.systemUTC() }
+                        single<FirebaseAuth> { error("Firebase built #${++builds}") }
+                        single<AuthLifecycleHandler> { error("login hook built #${++builds}") }
+                    },
+                )
+            }
+            install(RequestVirtualThreadPlugin)
+            install(FirebaseAuthPlugin)
+        }
+        test { builds }
+    }
+}
+
 private fun authApp(
     config: KtpConfig,
     firebaseAuth: FirebaseAuth = mockk(relaxed = true),
@@ -243,7 +302,9 @@ private fun authApp(
                 modules(
                     module {
                         single { config }
-                        single { FirebaseAuthService(firebaseAuth, lifecycle, config) }
+                        single {
+                            FirebaseAuthService(lazyOf(firebaseAuth), lazyOf(lifecycle), config)
+                        }
                         single { DevLoginService(lifecycle) }
                         single {
                             FirebaseAuthClientConfigService(

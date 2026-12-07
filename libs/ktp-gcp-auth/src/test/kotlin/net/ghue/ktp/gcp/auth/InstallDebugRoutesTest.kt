@@ -32,8 +32,8 @@ class InstallDebugRoutesTest :
                                 single { config }
                                 single {
                                     FirebaseAuthService(
-                                        firebaseAuth = mockk<FirebaseAuth>(),
-                                        lifecycle = mockk<AuthLifecycleHandler>(),
+                                        firebaseAuth = lazyOf(mockk<FirebaseAuth>()),
+                                        lifecycle = lazyOf(mockk<AuthLifecycleHandler>()),
                                         ktpConfig = config,
                                     )
                                 }

@@ -61,6 +61,6 @@ fun firebaseAuthModule() = module {
             devLogin = get<KtpConfig>().env.isLocalDev,
         )
     }
-    factoryOf(::FirebaseAuthService)
+    factory { FirebaseAuthService(inject(), inject(), get(), get()) }
     factoryOf(::DevLoginService)
 }
