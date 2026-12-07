@@ -302,7 +302,9 @@ private fun authApp(
                 modules(
                     module {
                         single { config }
-                        single { FirebaseAuthService(firebaseAuth, lifecycle, config) }
+                        single {
+                            FirebaseAuthService(lazyOf(firebaseAuth), lazyOf(lifecycle), config)
+                        }
                         single { DevLoginService(lifecycle) }
                         single {
                             FirebaseAuthClientConfigService(

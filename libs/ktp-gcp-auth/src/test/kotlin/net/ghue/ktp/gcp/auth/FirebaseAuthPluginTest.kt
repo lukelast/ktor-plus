@@ -139,8 +139,8 @@ class FirebaseAuthPluginTest :
                                 single { config }
                                 single {
                                     FirebaseAuthService(
-                                        firebaseAuth = mockFirebaseAuth,
-                                        lifecycle = mockLifecycle,
+                                        firebaseAuth = lazyOf(mockFirebaseAuth),
+                                        lifecycle = lazyOf(mockLifecycle),
                                         ktpConfig = config,
                                     )
                                 }
@@ -669,8 +669,6 @@ private fun authTestModule(
             every { displayName } returns "Test User"
         }
     single { config }
-    single {
-        FirebaseAuthService(firebaseAuth = firebaseAuth, lifecycle = lifecycle, ktpConfig = config)
-    }
+    single { FirebaseAuthService(lazyOf(firebaseAuth), lazyOf(lifecycle), config) }
     single { authClientConfigService }
 }

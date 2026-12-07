@@ -28,30 +28,12 @@ private val SESSION_RECHECK_INTERVAL: Duration = 2.days
 
 private val sessionCheckUnavailable = AttributeKey<Unit>("KtpSessionCheckUnavailable")
 
-class FirebaseAuthService
-private constructor(
+class FirebaseAuthService(
     firebaseAuth: Lazy<FirebaseAuth>,
     lifecycle: Lazy<AuthLifecycleHandler>,
     private val ktpConfig: KtpConfig,
-    private val clock: Clock,
+    private val clock: Clock = Clock.systemUTC(),
 ) {
-    constructor(
-        firebaseAuth: FirebaseAuth,
-        lifecycle: AuthLifecycleHandler,
-        ktpConfig: KtpConfig,
-        clock: Clock = Clock.systemUTC(),
-    ) : this(lazyOf(firebaseAuth), lazyOf(lifecycle), ktpConfig, clock)
-
-    internal companion object {
-        // Private constructor behind a name: a public JVM overload would make Java calls ambiguous.
-        fun fromLazy(
-            firebaseAuth: Lazy<FirebaseAuth>,
-            lifecycle: Lazy<AuthLifecycleHandler>,
-            ktpConfig: KtpConfig,
-            clock: Clock,
-        ) = FirebaseAuthService(firebaseAuth, lifecycle, ktpConfig, clock)
-    }
-
     // A cookie-only session check needs neither; on a cold JVM they cost over a second to build.
     private val firebaseAuth by firebaseAuth
     private val lifecycle by lifecycle
