@@ -154,6 +154,8 @@ fun KtpAppBuilderFactory.update(updateBlock: KtpAppBuilder.() -> Unit): KtpAppBu
 }
 
 fun KtpAppBuilderFactory.start() {
+    // Netty reads the property once, when it first loads.
+    disableNettyJfrEventsUnlessJfrInUse()
     val ktpApp = this().build()
     if (ktpApp.config.env.isLocalDev) {
         configureLocalDevConsoleLogFormat()
