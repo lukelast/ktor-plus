@@ -78,6 +78,13 @@ class HashTest :
             hexString shouldBe "b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9"
         }
 
+        "sha256 of UTF-8 bytes matches sha256 of the string" {
+            val text = "héllo – wörld"
+
+            text.toByteArray(Charsets.UTF_8).sha256().toList() shouldContainExactly
+                text.sha256().toList()
+        }
+
         "sha512 empty string matches known value" {
             val hexString = "".sha512().joinToString("") { "%02x".format(it) }
 
